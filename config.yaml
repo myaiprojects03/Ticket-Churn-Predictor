@@ -1,0 +1,57 @@
+# Churn Radar configuration
+# Everything the CS team may need to adjust lives in this file.
+# Paths are relative to the folder that holds this file.
+
+paths:
+  column_mapping: column_mapping.json
+  archetypes: churn_archetypes.json
+  history_db: data/history.db        # local history store (grows every weekly run)
+  output_dir: output
+
+# ---------------------------------------------------------------- Phase 1
+ingest:
+  dayfirst: false                    # true if exports use DD/MM/YYYY dates
+  min_mrr: 0                         # MRR values below this are rejected
+  # Row-level problems (bad date, missing account, ...) are listed in the ingest
+  # report and skipped. They never stop the whole file from loading.
+
+masking:
+  # Extra words or phrases to mask (case-insensitive), for example staff names.
+  # Emails, phone numbers and card-like numbers are always handled by the rules
+  # in column_mapping.json (pii_masking_rules).
+  custom_redactions: []
+  # - "Jane Doe"
+  # - "Acme Internal"
+  placeholders:
+    email: "[EMAIL]"
+    phone: "[PHONE]"
+    card: "[CARD]"
+    custom: "[REDACTED]"
+
+# ---------------------------------------------------------------- Phase 2+
+# Agreed with the client. Used from Phase 2 onwards.
+scoring:
+  weights:                           # must add up to 1.0
+    severity: 0.45                   # ticket category weight + escalation phrases
+    velocity: 0.35                   # sudden rise in ticket volume
+    mrr: 0.20                        # account MRR
+  tiers:
+    critical_min: 75                 # score >= 75  -> Critical
+    watch_min: 45                    # 45 to 74     -> Watch, below 45 -> Healthy
+
+velocity:
+  window_days: 14                    # recent window
+  baseline_days: 90                  # baseline, uses whatever history exists until 90 days build up
+  # Spike override (promised in the pre-project chat): a recent-window volume at
+  # or above this multiple of the baseline forces Critical, even for polite tickets.
+  spike_override_enabled: true
+  spike_override_ratio: 3.0
+  spike_override_min_tickets: 5      # ignore tiny accounts: needs this many tickets in the window
+  # Thin-history fallback (sample file and first live weeks): compare the last N
+  # days with the days before them in the data.
+  fallback_recent_days: 5
+  zero_baseline_floor: 0.5           # tickets/day-equivalent floor so the ratio stays finite
+  # Proposed defaults, to be confirmed with the client.
+
+clustering:
+  distance_threshold: null           # tuned on real data in Phase 2

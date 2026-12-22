@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+
+# Runtime data: the local history store and generated reports hold masked client tickets
+data/
+output/
+
+# Client-supplied files (private). Place them in the project folder to run the tool.
+sample-inputs/
+churn_archetypes.json
+column_mapping.json
+
+# Reports and working documents
+*.docx
+~$*

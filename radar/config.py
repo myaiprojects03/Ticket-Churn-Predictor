@@ -27,6 +27,7 @@ DEFAULTS: dict = {
         "weights": {"severity": 0.45, "velocity": 0.35, "mrr": 0.20},
         "tiers": {"critical_min": 75, "watch_min": 45},
         "status_weights": {"open": 1.0, "pending": 1.0, "closed": 0.5, "resolved": 0.5},
+        "status_exempt_categories": ["Missing_Feature"],
         "severity": {
             "escalation_bonus_per_hit": 0.10,
             "escalation_bonus_cap": 0.30,
@@ -86,6 +87,9 @@ def validate(cfg: dict) -> None:
     sw = cfg["scoring"]["status_weights"]
     if not all(0 <= float(x) <= 1 for x in sw.values()):
         raise ConfigError("scoring.status_weights must be between 0 and 1.")
+    exempt = cfg["scoring"]["status_exempt_categories"]
+    if not isinstance(exempt, list) or not all(isinstance(x, str) for x in exempt):
+        raise ConfigError("scoring.status_exempt_categories must be a list of category names.")
     sev = cfg["scoring"]["severity"]
     if not 0 < float(sev["ticket_impact"]) <= 1:
         raise ConfigError("scoring.severity.ticket_impact must be above 0 and at most 1.")

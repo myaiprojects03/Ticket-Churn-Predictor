@@ -24,7 +24,12 @@ def tier_for(score: float, cfg: dict) -> str:
 
 def _excess(tickets: pd.DataFrame, cfg: dict, general_base: float) -> pd.Series:
     """Each ticket's risk above the routine level, after the status weighting (0 to 1)."""
-    adj = tickets["severity"] * tickets["status"].map(lambda s: status_weight(s, cfg))
+    exempt = set(cfg["scoring"]["status_exempt_categories"])
+    weight = [
+        1.0 if cat in exempt else status_weight(st, cfg)
+        for cat, st in zip(tickets["category"], tickets["status"])
+    ]
+    adj = tickets["severity"] * pd.Series(weight, index=tickets.index)
     return ((adj - general_base).clip(lower=0) / (1.0 - general_base)).clip(upper=1.0)
 
 

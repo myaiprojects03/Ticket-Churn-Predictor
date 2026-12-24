@@ -34,7 +34,8 @@ and the custom masking list (the scoring settings are used from Phase 2).
   phrases plus similarity to the example tickets (local sentence embeddings)
 - Scores every account 0 to 100: 45% ticket severity, 35% ticket-volume velocity, 20% MRR, then
   Critical (75+), Watch (45 to 74) or Healthy. Closed and Resolved tickets count half as much as
-  Open and Pending in the severity part
+  Open and Pending in the severity part (feature requests are exempt and always count in full, since
+  agents often close them once logged while the product gap remains)
 - A ticket spike (3x the baseline, with at least 5 tickets in 14 days, or 5+ tickets and no earlier
   history) forces Critical even when every ticket is polite
 - Until 14 days of history exist before the recent window, volume is compared over the last 5 days

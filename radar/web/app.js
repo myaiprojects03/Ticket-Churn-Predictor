@@ -418,7 +418,7 @@
         h('div', { class: 'callout', text: a.reason }),
         ...callouts.map((c) => h('div', { style: null }, c)),
         h('div', { class: 'section-title', text: 'Score breakdown' }), stack, legend,
-        h('p', { class: 'acct-reason', text: `Critical at ${tiers.critical_min}+, Watch at ${tiers.watch_min}\u2013${tiers.critical_min - 1}, Healthy below ${tiers.watch_min}. Closed and Resolved tickets count half as much as Open and Pending in the severity part.` }),
+        h('p', { class: 'acct-reason', text: `Critical at ${tiers.critical_min}+, Watch at ${tiers.watch_min}\u2013${tiers.critical_min - 1}, Healthy below ${tiers.watch_min}. Closed and Resolved tickets count half as much as Open and Pending in the severity part, except feature requests, which always count in full.` }),
         h('div', { class: 'section-title', text: `Ticket types (${d.tickets.length} tickets in the window)` }), mix,
         h('div', { class: 'section-title', text: d.tickets.length > shown.length ? `Most recent ${shown.length} tickets` : 'Tickets' }),
         ...tickets,

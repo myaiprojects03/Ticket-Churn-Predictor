@@ -45,6 +45,10 @@ scoring:
     pending: 1.0
     closed: 0.5
     resolved: 0.5
+  # Categories that always count in full, whatever their status. Agents often mark a
+  # feature request Closed or Resolved just because it was logged on the roadmap,
+  # while the product gap (and the churn risk) remains. (Client decision.)
+  status_exempt_categories: [Missing_Feature]
   severity:
     escalation_bonus_per_hit: 0.10   # added to a ticket's severity per escalation phrase found
     escalation_bonus_cap: 0.30       # most a single ticket can gain from escalation phrases

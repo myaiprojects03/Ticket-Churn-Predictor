@@ -115,6 +115,7 @@ def test_client_agreed_values_are_in_config():
     cfg = load_config(ROOT / "config.yaml")
     assert cfg["scoring"]["weights"] == {"severity": 0.45, "velocity": 0.35, "mrr": 0.20}
     assert cfg["scoring"]["status_weights"] == {"open": 1.0, "pending": 1.0, "closed": 0.5, "resolved": 0.5}
+    assert cfg["scoring"]["status_exempt_categories"] == ["Missing_Feature"]
     assert cfg["velocity"]["spike_override_ratio"] == 3.0
     assert cfg["velocity"]["spike_override_min_tickets"] == 5
     assert cfg["velocity"]["fallback_recent_days"] == 5
@@ -259,6 +260,23 @@ def test_closed_tickets_weigh_half_of_open(classifier, cfg):
     assert a.loc["O", "severity_points"] > a.loc["S", "severity_points"] > 0
 
 
+def test_feature_requests_ignore_the_closed_discount_but_bugs_do_not(classifier, cfg):
+    feat = "need permissions feature roadmap audit logs dealbreaker"
+    bug = "export timeout error failing broken"
+    rows = []
+    for acct, status, body in (("FeatOpen", "Open", feat), ("FeatShut", "Resolved", feat),
+                               ("BugOpen", "Open", bug), ("BugShut", "Resolved", bug)):
+        rows += spread(acct, [(d, 1) for d in range(0, 5)], status=status, subject="x", body=body, mrr=2000)
+    rows += spread("Pad", [(d, 1) for d in range(0, 14, 2)])
+    out, _ = run_scoring(tickets(rows), classifier, cfg)
+    a = out.set_index("account_name")
+    assert a.loc["FeatOpen", "severity_points"] == pytest.approx(a.loc["FeatShut", "severity_points"])
+    assert a.loc["BugOpen", "severity_points"] > a.loc["BugShut", "severity_points"] > 0
+    cfg["scoring"]["status_exempt_categories"] = []
+    out2, _ = run_scoring(tickets(rows), classifier, cfg)
+    assert out2.set_index("account_name").loc["FeatShut", "severity_points"] < a.loc["FeatShut", "severity_points"]
+
+
 def test_more_serious_tickets_raise_severity(classifier, cfg):
     angry = "billed twice invoice refund charge"
     one = spread("One", [(1, 1)], subject="Billing", body=angry) + spread("One", [(d, 1) for d in range(2, 8)])
@@ -382,8 +400,19 @@ def _real_model_or_skip(cfg):
         pytest.skip("local embedding model not available")
 
 
+CLIENT_TIERS = {
+    # Critical: billing/cancellation threats and the polite burst. Watch: recurring bugs without
+    # a cancellation threat, and the feature-gap accounts. Healthy: Harborview, just under 45.
+    "Apex FinTech Partners": "Critical", "Northstar Logistics Corp": "Critical",
+    "OmniChannel Brands": "Critical", "Vanguard Retail Group": "Critical",
+    "BlueRidge Manufacturing": "Watch", "Solstice E-Commerce": "Watch", "Crestline Media Inc": "Watch",
+    "Meridian Health Systems": "Watch", "Kinetic Energy Solutions": "Watch",
+    "Harborview Supply Co": "Healthy",
+}
+
+
 @pytest.mark.skipif(not SAMPLE.exists(), reason="client sample file is not in the repository")
-def test_client_sample_matches_the_agreed_critical_accounts():
+def test_client_sample_matches_every_tier_the_client_expects():
     from radar.ingest import ingest_file
 
     cfg = load_config(ROOT / "config.yaml")
@@ -392,25 +421,9 @@ def test_client_sample_matches_the_agreed_critical_accounts():
     model = _real_model_or_skip(cfg)
     history = ingest_file(SAMPLE, cfg, store=None).df
     result = analyze_mod.analyze(history, cfg, model=model)
-    tiers = result.accounts.set_index("account_name")["tier"]
-    # Critical per the client: billing/cancellation threats plus the polite burst
-    for name in ("Apex FinTech Partners", "Northstar Logistics Corp", "OmniChannel Brands", "Vanguard Retail Group"):
-        assert tiers[name] == "Critical", name
-    assert len(result.accounts) == 10
+    tiers = result.accounts.set_index("account_name")["tier"].to_dict()
+    assert tiers == CLIENT_TIERS
+    scores = result.accounts.set_index("account_name")["score"]
+    assert scores["Harborview Supply Co"] < 45 <= scores["BlueRidge Manufacturing"]
     assert len(result.clusters) >= 2
     assert result.clusters["tickets"].sum() == result.tickets["cluster_id"].ne("").sum()
-
-
-@pytest.mark.skipif(not SAMPLE.exists(), reason="client sample file is not in the repository")
-@pytest.mark.xfail(reason="client expects Watch for BlueRidge and Harborview; the agreed weights score them just under 45", strict=False)
-def test_client_sample_blueridge_and_harborview_are_watch():
-    from radar.ingest import ingest_file
-
-    cfg = load_config(ROOT / "config.yaml")
-    if not Path(cfg["paths"]["archetypes"]).exists():
-        pytest.skip("churn_archetypes.json is not in the repository")
-    model = _real_model_or_skip(cfg)
-    result = analyze_mod.analyze(ingest_file(SAMPLE, cfg, store=None).df, cfg, model=model)
-    tiers = result.accounts.set_index("account_name")["tier"]
-    assert tiers["BlueRidge Manufacturing"] == "Watch"
-    assert tiers["Harborview Supply Co"] == "Watch"

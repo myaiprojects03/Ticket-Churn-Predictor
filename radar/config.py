@@ -26,6 +26,12 @@ DEFAULTS: dict = {
     "scoring": {
         "weights": {"severity": 0.45, "velocity": 0.35, "mrr": 0.20},
         "tiers": {"critical_min": 75, "watch_min": 45},
+        "status_weights": {"open": 1.0, "pending": 1.0, "closed": 0.5, "resolved": 0.5},
+        "severity": {
+            "escalation_bonus_per_hit": 0.10,
+            "escalation_bonus_cap": 0.30,
+            "ticket_impact": 0.40,
+        },
     },
     "velocity": {
         "window_days": 14,
@@ -33,10 +39,19 @@ DEFAULTS: dict = {
         "spike_override_enabled": True,
         "spike_override_ratio": 3.0,
         "spike_override_min_tickets": 5,
+        "min_baseline_days": 14,
         "fallback_recent_days": 5,
         "zero_baseline_floor": 0.5,
+        "baseline_floor_tickets": 1,
     },
-    "clustering": {"distance_threshold": None},
+    "classifier": {"keyword_boost": 0.08, "min_similarity": 0.60},
+    "models": {"embedding": "sentence-transformers/all-MiniLM-L6-v2", "local_dir": None},
+    "clustering": {
+        "categories": ["Repeated_Bug", "Missing_Feature"],
+        "distance_threshold": 0.60,
+        "min_group_tickets": 1,
+        "top_phrases": 3,
+    },
 }
 
 
@@ -68,6 +83,15 @@ def validate(cfg: dict) -> None:
     for key in ("window_days", "baseline_days", "fallback_recent_days", "spike_override_min_tickets"):
         if int(v[key]) < 1:
             raise ConfigError(f"velocity.{key} must be at least 1.")
+    sw = cfg["scoring"]["status_weights"]
+    if not all(0 <= float(x) <= 1 for x in sw.values()):
+        raise ConfigError("scoring.status_weights must be between 0 and 1.")
+    sev = cfg["scoring"]["severity"]
+    if not 0 < float(sev["ticket_impact"]) <= 1:
+        raise ConfigError("scoring.severity.ticket_impact must be above 0 and at most 1.")
+    thr = cfg["clustering"]["distance_threshold"]
+    if thr is not None and not 0 < float(thr) < 2:
+        raise ConfigError("clustering.distance_threshold must be between 0 and 2 (cosine distance).")
     terms = cfg["masking"]["custom_redactions"]
     if not isinstance(terms, list) or not all(isinstance(x, str) for x in terms):
         raise ConfigError("masking.custom_redactions must be a list of text values.")
@@ -86,6 +110,9 @@ def load_config(path: str | Path) -> dict:
     validate(cfg)
     base = path.parent
     cfg["_base_dir"] = base
+    local = cfg["models"].get("local_dir")
+    if local:
+        cfg["models"]["local_dir"] = str((base / local).resolve())
     for key, value in cfg["paths"].items():
         cfg["paths"][key] = str((base / value).resolve())
     return cfg

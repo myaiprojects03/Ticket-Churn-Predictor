@@ -17,3 +17,5 @@ column_mapping.json
 # Reports and working documents
 *.docx
 ~$*
+
+models/

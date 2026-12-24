@@ -1,4 +1,4 @@
-# Churn Radar configuration
+# Ticket Churn Predictor configuration
 # Everything the CS team may need to adjust lives in this file.
 # Paths are relative to the folder that holds this file.
 
@@ -28,8 +28,8 @@ masking:
     card: "[CARD]"
     custom: "[REDACTED]"
 
-# ---------------------------------------------------------------- Phase 2+
-# Agreed with the client. Used from Phase 2 onwards.
+# ---------------------------------------------------------------- Phase 2
+# Scoring rules agreed with the client.
 scoring:
   weights:                           # must add up to 1.0
     severity: 0.45                   # ticket category weight + escalation phrases
@@ -38,20 +38,61 @@ scoring:
   tiers:
     critical_min: 75                 # score >= 75  -> Critical
     watch_min: 45                    # 45 to 74     -> Watch, below 45 -> Healthy
+  # Closed/Resolved tickets still signal friction but count for less in the
+  # severity part of the score. (Every ticket counts fully for the spike check.)
+  status_weights:
+    open: 1.0
+    pending: 1.0
+    closed: 0.5
+    resolved: 0.5
+  severity:
+    escalation_bonus_per_hit: 0.10   # added to a ticket's severity per escalation phrase found
+    escalation_bonus_cap: 0.30       # most a single ticket can gain from escalation phrases
+    # Account severity adds up the risk of every non-routine ticket, so several
+    # serious tickets count for more than one, and routine tickets (Low_Risk_General)
+    # add nothing. Each ticket adds this share of the remaining room (0 to 1), so
+    # severity levels off near 1.0 instead of growing without limit.
+    ticket_impact: 0.40
 
 velocity:
   window_days: 14                    # recent window
   baseline_days: 90                  # baseline, uses whatever history exists until 90 days build up
-  # Spike override (promised in the pre-project chat): a recent-window volume at
-  # or above this multiple of the baseline forces Critical, even for polite tickets.
+  # Spike override (promised in the pre-project chat, approved by the client): a
+  # recent-window volume at or above this multiple of the baseline forces Critical,
+  # even for polite tickets. An account with enough recent tickets and no earlier
+  # history at all also counts as a spike.
   spike_override_enabled: true
   spike_override_ratio: 3.0
   spike_override_min_tickets: 5      # ignore tiny accounts: needs this many tickets in the window
-  # Thin-history fallback (sample file and first live weeks): compare the last N
-  # days with the days before them in the data.
+  # Thin-history fallback (sample file and first live weeks): when less than
+  # min_baseline_days of history sit before the recent window, compare the last N
+  # days with the earlier days that are in the data.
+  min_baseline_days: 14
   fallback_recent_days: 5
-  zero_baseline_floor: 0.5           # tickets/day-equivalent floor so the ratio stays finite
-  # Proposed defaults, to be confirmed with the client.
+  zero_baseline_floor: 0.5           # tickets per day, lowest baseline used by the fallback comparison
+  baseline_floor_tickets: 1          # normal comparison: baseline counts at least this many tickets
+
+classifier:
+  keyword_boost: 0.08                # similarity bonus per escalation phrase of a category
+  # A risk category (anything but Low_Risk_General) needs at least this similarity
+  # to one of its prototype phrases, otherwise the ticket counts as general.
+  # Calibrated for all-MiniLM-L6-v2 on the distinct sample tickets; re-check on a real
+  # export, and again if the embedding model is changed (each model has its own scale).
+  min_similarity: 0.60
+
+models:
+  # Local sentence-embedding model. Nothing is sent anywhere: the model files are
+  # read from disk. Phase 4 bundles the chosen model inside the package.
+  embedding: sentence-transformers/all-MiniLM-L6-v2
+  local_dir: models/all-MiniLM-L6-v2   # model files on disk (about 90 MB, not in the repository)
 
 clustering:
-  distance_threshold: null           # tuned on real data in Phase 2
+  categories: [Repeated_Bug, Missing_Feature]   # which ticket categories are grouped
+  # Cosine distance between tickets (0 = identical wording). Lower = tighter, more
+  # groups; too high merges unrelated issues. With all-MiniLM-L6-v2 on the sample,
+  # 0.50 to 0.70 gave the same three sensible groups, 0.40 split the sync problems
+  # and 0.80 merged unrelated ones, so 0.60 sits in the middle. Re-tune on a real
+  # export: the right value depends on the embedding model.
+  distance_threshold: 0.60
+  min_group_tickets: 1               # groups smaller than this are listed as "Isolated"
+  top_phrases: 3                     # key phrases in each group label
